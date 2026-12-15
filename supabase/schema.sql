@@ -143,6 +143,7 @@ end $$;
 
 -- Droits : seules les fonctions sont appelables depuis l'extérieur
 revoke all on function bc_check(text) from public, anon, authenticated;
+revoke all on function bc_local_date() from public, anon, authenticated;
 grant execute on function bc_pull(text) to anon;
 grant execute on function bc_patch_day(text, date, jsonb) to anon;
 grant execute on function bc_put_state(text, text, jsonb) to anon;

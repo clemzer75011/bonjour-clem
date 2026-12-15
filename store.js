@@ -6,6 +6,12 @@
  */
 (function () {
   const KEY = 'bc:data:v1';
+  // Adresse et clé publique du serveur Supabase : elles ne donnent accès à rien
+  // sans le code d'accès personnel, qui lui n'est jamais écrit ici.
+  const SERVER = {
+    url: 'https://dozmehuxxnapxjqhylex.supabase.co',
+    key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvem1laHV4eG5hcHhqcWh5bGV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMzI2MjMsImV4cCI6MjExMjkwODYyM30.g2w1nZVypfE6zXKDUz6k-gpQqQmSJWQ5tSIV8fUK8LU',
+  };
   const CONF = 'bc:server:v1';
 
   const DEFAULT_ROUTINES = [
@@ -99,9 +105,12 @@
       return true;
     },
 
+    defaults: SERVER,
+
     async connect(conf) {
       const prev = server;
-      server = conf;
+      server = Object.assign({}, SERVER, conf);
+      conf = server;
       try {
         await rpc('bc_pull', {});
       } catch (e) { server = prev; throw e; }

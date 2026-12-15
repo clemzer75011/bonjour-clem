@@ -1,13 +1,13 @@
 // Bonjour Clem – widget d'écran d'accueil pour l'app Scriptable (gratuite).
-// Installation : Scriptable › + › colle ce script › remplis les 3 lignes CONFIG.
+// Installation : Scriptable › + › colle ce script › remplace TON-CODE-D-ACCES par ton code.
 // Puis sur l'écran d'accueil : widget Scriptable (taille moyenne ou petite),
 // « Script » = ce script. Toucher le widget ouvre Bonjour Clem.
 
 const CONFIG = {
-  url: 'https://XXXX.supabase.co',      // adresse du serveur Supabase
-  key: 'CLE-PUBLIQUE-ANON',              // clé publique (anon)
+  url: 'https://dozmehuxxnapxjqhylex.supabase.co',
+  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvem1laHV4eG5hcHhqcWh5bGV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMzI2MjMsImV4cCI6MjExMjkwODYyM30.g2w1nZVypfE6zXKDUz6k-gpQqQmSJWQ5tSIV8fUK8LU',
   secret: 'TON-CODE-D-ACCES',            // ton code d'accès personnel
-  app: 'https://TON-COMPTE.github.io/bonjour-clem/',
+  app: 'https://clemzer75011.github.io/bonjour-clem/',
 };
 
 const ACCENT = new Color('#4DA3FF');

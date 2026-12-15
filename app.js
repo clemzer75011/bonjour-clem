@@ -397,9 +397,11 @@
     const sv = Store.server;
     openSheet(`<h2>Réglages</h2>
       <p class="help">${sv ? 'Synchronisation active : les Raccourcis et le PC voient les mêmes données.' : "Pour l'instant, tes données restent sur cet appareil. Relie le serveur pour que les Raccourcis iOS remplissent l'app tout seuls."}</p>
-      <label>Adresse du serveur<input class="field" id="su" placeholder="https://xxxx.supabase.co" value="${esc(sv ? sv.url : '')}" autocomplete="off"></label>
-      <label>Clé publique (anon)<input class="field" id="sk" value="${esc(sv ? sv.key : '')}" autocomplete="off"></label>
-      <label>Code d'accès personnel<input class="field" id="ss" type="password" value="${esc(sv ? sv.secret : '')}" autocomplete="off"></label>
+      <label>Code d'accès personnel<input class="field" id="ss" type="password" value="${esc(sv ? sv.secret : '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <details><summary class="small" style="cursor:pointer;padding:6px 0">Serveur (avancé)</summary>
+        <label style="margin-top:8px">Adresse du serveur<input class="field" id="su" value="${esc(sv ? sv.url : Store.defaults.url)}" autocomplete="off"></label>
+        <label style="margin-top:8px">Clé publique (anon)<input class="field" id="sk" value="${esc(sv ? sv.key : Store.defaults.key)}" autocomplete="off"></label>
+      </details>
       <div class="row-btns"><button class="pill primary" id="sc">${sv ? 'Mettre à jour' : 'Relier'}</button>${sv ? '<button class="pill" id="sd">Délier</button><button class="pill" id="sp">Synchroniser</button>' : ''}</div>
       <label>Objectif de pas<input class="field" id="sg" type="number" inputmode="numeric" value="${goal()}"></label>
       <div class="row-btns"><button class="pill" id="ex">Exporter mes données</button></div>
@@ -407,9 +409,9 @@
       $('#sg').onchange = e => { Store.setState('prefs', Object.assign({}, S().prefs, { stepsGoal: +e.target.value || 10000 })); };
       $('#sc').onclick = async () => {
         const conf = { url: $('#su').value.trim(), key: $('#sk').value.trim(), secret: $('#ss').value };
-        if (!conf.url || !conf.key || !conf.secret) { toast('Remplis les trois champs'); return; }
+        if (!conf.secret) { toast('Entre ton code d’accès'); return; }
         try { await Store.connect(conf); toast('Serveur relié'); sheet.close(); }
-        catch (e) { console.error(e); toast('Connexion refusée : vérifie les champs'); }
+        catch (e) { console.error(e); toast(/incorrect|28000/.test(e.message) ? 'Code d’accès incorrect' : 'Connexion impossible'); }
       };
       const sd = $('#sd'); if (sd) sd.onclick = () => { Store.disconnect(); toast('Serveur délié'); sheet.close(); };
       const sp = $('#sp'); if (sp) sp.onclick = async () => { try { await Store.pull(); toast('À jour'); } catch (e) { toast('Pas de réseau'); } };
