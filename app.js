@@ -21,6 +21,7 @@
 
   /* ---------- Icônes ---------- */
   const I = {
+    mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -124,6 +125,20 @@
     });
   }
 
+  // Dictée : reconnaissance vocale du navigateur si dispo, sinon le micro du clavier iPhone
+  function dictate(input, btn, done) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { input.focus(); toast('Touche le micro du clavier pour dicter'); return; }
+    const rec = new SR();
+    rec.lang = 'fr-FR'; rec.interimResults = true; rec.maxAlternatives = 1;
+    let final = '';
+    btn.classList.add('rec');
+    rec.onresult = e => { const r = e.results[e.results.length - 1]; input.value = r[0].transcript; if (r.isFinal) final = r[0].transcript.trim(); };
+    rec.onerror = () => { btn.classList.remove('rec'); input.focus(); toast('Touche le micro du clavier pour dicter'); };
+    rec.onend = () => { btn.classList.remove('rec'); if (final) done(final); };
+    try { rec.start(); toast('Je t’écoute…'); } catch (e) { btn.classList.remove('rec'); input.focus(); }
+  }
+
   function renderToday() {
     const k = today(), d = Store.day(k), sc = score(k), st = streak(), nx = nextStep(k);
     const rs = routinesFor(k);
@@ -202,7 +217,7 @@
       <section class="card" style="gap:4px">
         <div class="card-head" style="padding-bottom:6px"><h2>Pense-bête</h2><p class="small">${todos.length ? (todos.length - open) + ' sur ' + todos.length : ''}</p></div>
         ${todos.map(t => `<label class="todo ${t.done ? 'done' : ''}"><input type="checkbox" data-todo="${t.id}" ${t.done ? 'checked' : ''}><span>${esc(t.text)}</span><button class="del" data-act="todo-del" data-id="${t.id}" aria-label="Supprimer">${I.x}</button></label>`).join('')}
-        <form class="add-row" id="todo-form"><label for="todo-in" class="sr">Nouvelle chose à faire</label><input id="todo-in" placeholder="Ajouter…" autocomplete="off" enterkeyhint="done"><button class="round white" aria-label="Ajouter">${I.plus}</button></form>
+        <form class="add-row" id="todo-form"><label for="todo-in" class="sr">Nouvelle chose à faire</label><input id="todo-in" placeholder="Ajouter…" autocomplete="off" enterkeyhint="done"><button type="button" class="round ghost" id="todo-mic" aria-label="Dicter">${I.mic}</button><button class="round white" aria-label="Ajouter">${I.plus}</button></form>
       </section>
 
       </div></div>
@@ -211,6 +226,7 @@
 
     $('#cmd').onsubmit = e => { e.preventDefault(); askClaude($('#cmd-in').value.trim()); };
     $('#todo-form').onsubmit = e => { e.preventDefault(); const v = $('#todo-in').value.trim(); if (v) addTodo(v); };
+    $('#todo-mic').onclick = () => dictate($('#todo-in'), $('#todo-mic'), v => addTodo(v));
   }
 
   function renderWeek() {
