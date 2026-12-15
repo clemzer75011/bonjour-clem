@@ -120,8 +120,8 @@ main { padding: calc(var(--safe-top) + 24px) 20px calc(var(--safe-bottom) + 120p
 
 /* Listes */
 .list-row { display: flex; gap: 12px; align-items: center; min-height: 48px; border-top: 1px solid var(--line); padding: 8px 0; }
-.ev-time { width: 44px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
-.ev-bar { width: 3px; height: 32px; border-radius: 2px; background: rgba(255,255,255,.25); flex: none; }
+.ev-time { width: 44px; font-size: 14px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; flex: none; }
+.ev-bar { width: 4px; height: 32px; border-radius: 2px; background: var(--grad); flex: none; }
 .ev-bar.acc { background: var(--accent); }
 .ev-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .todo { display: flex; gap: 12px; align-items: center; min-height: 48px; border-top: 1px solid var(--line); font-size: 15px; }
