@@ -184,7 +184,7 @@
           <p class="label">Sommeil</p>
           <p class="big" ${d.sleep && d.sleep.min ? `data-count="${d.sleep.min}" data-fmt="dur"` : ''}>${d.sleep && d.sleep.min ? fmtDur(d.sleep.min) : '–'}</p>
           <div class="mini-bars" aria-hidden="true">${sleeps.map((m, i) => `<i class="${i === 6 ? 'today' : ''}" style="height:${m ? Math.max(3, Math.round(m / maxS * 22)) : 2}px"></i>`).join('')}</div>
-          <p class="small">${d.sleep && d.sleep.bed ? d.sleep.bed + ' → ' + d.sleep.wake : 'en attente'}</p>
+          <p class="small">${d.sleep && (d.sleep.bed || d.sleep.wake) ? (d.sleep.bed || '?') + ' → ' + (d.sleep.wake || '…') : 'en attente'}</p>
         </section>
       </div>
 

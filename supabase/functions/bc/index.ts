@@ -2,6 +2,7 @@
 // Un raccourci n'a qu'à ouvrir une adresse, sans en-têtes ni JSON :
 //   .../functions/v1/bc?k=CODE&pas=8432
 //   .../functions/v1/bc?k=CODE&coucher=23:40&lever=07:20
+//   .../functions/v1/bc?k=CODE&coucher=maintenant    (ou lever=maintenant)
 //   .../functions/v1/bc?k=CODE&ecran=125            (minutes, ou 2h05)
 //   .../functions/v1/bc?k=CODE&agenda=09:30 Réunion%0A19:30 Salle
 //   .../functions/v1/bc?k=CODE&seance=salle          (ou natation)
@@ -27,7 +28,7 @@ async function rpc(fn: string, body: Record<string, unknown>) {
 // « 8 432 », « 8432,6 » → 8433
 const num = (s?: string) => {
   if (s == null || s === "") return null;
-  const n = parseFloat(String(s).replace(/\s| | /g, "").replace(",", "."));
+  const n = parseFloat(String(s).replace(/[\s\u00a0\u202f]/g, "").replace(",", "."));
   return isFinite(n) ? n : null;
 };
 // « 23:40 », « 23h40 », « 7:05 » → « 23:40 »
@@ -65,6 +66,12 @@ Deno.serve(async (req) => {
     const done: string[] = [];
     if (p.seance) { await rpc("bc_add_session", { p_secret: secret, p_type: p.seance }); done.push("séance"); }
     if (p.note) { await rpc("bc_add_todo", { p_secret: secret, p_text: p.note }); done.push("pense-bête"); }
+    // « coucher=maintenant » ou « lever=maintenant » : l'heure est prise par le serveur
+    for (const kind of ["coucher", "lever"]) {
+      if (/^(maintenant|now)$/i.test(p[kind] ?? "")) {
+        await rpc("bc_sleep_mark", { p_secret: secret, p_kind: kind }); done.push(kind); delete p[kind];
+      }
+    }
     const ing: Record<string, unknown> = { p_secret: secret };
     if (num(p.pas) != null) ing.p_steps = num(p.pas);
     if (hhmm(p.coucher) && hhmm(p.lever)) { ing.p_bed = hhmm(p.coucher); ing.p_wake = hhmm(p.lever); }

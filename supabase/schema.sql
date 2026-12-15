@@ -152,6 +152,34 @@ grant execute on function bc_add_session(text, text) to anon;
 grant execute on function bc_add_todo(text, text) to anon;
 grant execute on function bc_today(text) to anon;
 
+-- Raccourcis : noter l'heure du coucher ou du lever « maintenant »
+-- (automatisations iOS « Le coucher commence » / « Réveil »).
+-- Un coucher après midi compte pour la nuit qui mène au lendemain.
+create or replace function bc_sleep_mark(p_secret text, p_kind text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  tz text := (select tz from bc_config where id = 1);
+  loc timestamp := now() at time zone tz;
+  t text := to_char(loc, 'HH24:MI');
+  d date := loc::date;
+  s jsonb;
+  m int;
+begin
+  perform bc_check(p_secret);
+  if lower(p_kind) like 'couch%' and extract(hour from loc) >= 12 then d := d + 1; end if;
+  select coalesce(data->'sleep', '{}'::jsonb) into s from bc_days where day = d;
+  s := coalesce(s, '{}'::jsonb);
+  if lower(p_kind) like 'couch%' then s := s || jsonb_build_object('bed', t);
+  else s := s || jsonb_build_object('wake', t); end if;
+  if s ? 'bed' and s ? 'wake' then
+    m := extract(epoch from ((s->>'wake')::time - (s->>'bed')::time)) / 60;
+    if m < 0 then m := m + 1440; end if;
+    s := s || jsonb_build_object('min', m);
+  end if;
+  return bc_patch_day(p_secret, d, jsonb_build_object('sleep', s));
+end $$;
+grant execute on function bc_sleep_mark(text, text) to anon;
+
 -- Ton code d'accès (choisis une phrase longue, par ex. 4 mots au hasard)
 insert into bc_config(id, secret) values (1, 'CHANGE-MOI')
 on conflict (id) do update set secret = excluded.secret;
