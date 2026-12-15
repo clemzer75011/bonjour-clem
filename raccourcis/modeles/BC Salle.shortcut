@@ -12,7 +12,7 @@
 				<key>ShowHeaders</key>
 				<false/>
 				<key>UUID</key>
-				<string>ADCC3E2B-28A2-42AF-B482-117857663624</string>
+				<string>8473B4E7-78D2-4D05-921E-03527B421D96</string>
 				<key>WFHTTPMethod</key>
 				<string>GET</string>
 				<key>WFURL</key>
@@ -35,7 +35,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>CB622651-0315-4B9A-92CF-CCA7D86B586F</string>
+				<string>BC9C0DB8-397F-4F34-B821-BFCC9F84EF02</string>
 				<key>WFNotificationActionBody</key>
 				<string>Séance salle comptée</string>
 				<key>WFNotificationActionTitle</key>

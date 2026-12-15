@@ -10,7 +10,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>EB315B7B-8416-4184-B688-1964F34EA045</string>
+				<string>8DB12714-8FE7-4625-A8C0-A716F0217D9A</string>
 				<key>WFAskActionPrompt</key>
 				<string>Temps d'écran aujourd'hui ? (ex. 2h05)</string>
 				<key>WFInputType</key>
@@ -22,8 +22,30 @@
 			<string>is.workflow.actions.urlencode</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
+				<key>Input</key>
+				<dict>
+					<key>Value</key>
+					<dict>
+						<key>attachmentsByRange</key>
+						<dict>
+							<key>{0, 1}</key>
+							<dict>
+								<key>OutputName</key>
+								<string>Provided Input</string>
+								<key>OutputUUID</key>
+								<string>8DB12714-8FE7-4625-A8C0-A716F0217D9A</string>
+								<key>Type</key>
+								<string>ActionOutput</string>
+							</dict>
+						</dict>
+						<key>string</key>
+						<string>￼</string>
+					</dict>
+					<key>WFSerializationType</key>
+					<string>WFTextTokenString</string>
+				</dict>
 				<key>UUID</key>
-				<string>596F6119-2D4E-49A0-B75B-306556A92001</string>
+				<string>DAB61C85-43DB-4CA3-9628-E8B00D33850F</string>
 				<key>WFEncodeMode</key>
 				<string>Encode</string>
 				<key>WFInput</key>
@@ -37,7 +59,7 @@
 								<key>OutputName</key>
 								<string>Provided Input</string>
 								<key>OutputUUID</key>
-								<string>EB315B7B-8416-4184-B688-1964F34EA045</string>
+								<string>8DB12714-8FE7-4625-A8C0-A716F0217D9A</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -58,7 +80,7 @@
 				<key>ShowHeaders</key>
 				<false/>
 				<key>UUID</key>
-				<string>D21514D5-80DC-4FB5-B14E-C3AB7C7649B6</string>
+				<string>529ECA54-6892-4E81-BC46-2A5066EB473F</string>
 				<key>WFHTTPMethod</key>
 				<string>GET</string>
 				<key>WFURL</key>
@@ -72,7 +94,7 @@
 								<key>OutputName</key>
 								<string>URL Encoded Text</string>
 								<key>OutputUUID</key>
-								<string>596F6119-2D4E-49A0-B75B-306556A92001</string>
+								<string>DAB61C85-43DB-4CA3-9628-E8B00D33850F</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -91,7 +113,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>E4E27FF4-E3C6-4F6B-9DAA-A9C01C9BFA95</string>
+				<string>AB6DB5C3-69BA-4F66-A0F5-497D0B4EDDF7</string>
 				<key>WFNotificationActionBody</key>
 				<string>Temps d'écran noté</string>
 				<key>WFNotificationActionTitle</key>

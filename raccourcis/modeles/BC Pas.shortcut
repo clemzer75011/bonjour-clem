@@ -10,7 +10,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>8A49E4C6-41C7-4CF6-9475-72A2354B4037</string>
+				<string>D0CD43E3-BCCF-4738-B6A4-7EAEA5574269</string>
 				<key>WFContentItemFilter</key>
 				<dict>
 					<key>Value</key>
@@ -72,8 +72,22 @@
 			<string>is.workflow.actions.statistics</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
+				<key>Input</key>
+				<dict>
+					<key>Value</key>
+					<dict>
+						<key>OutputName</key>
+						<string>Health Samples</string>
+						<key>OutputUUID</key>
+						<string>D0CD43E3-BCCF-4738-B6A4-7EAEA5574269</string>
+						<key>Type</key>
+						<string>ActionOutput</string>
+					</dict>
+					<key>WFSerializationType</key>
+					<string>WFTextTokenAttachment</string>
+				</dict>
 				<key>UUID</key>
-				<string>81397B15-616D-4B86-B98B-514F26674B4F</string>
+				<string>ABC980DE-AD6F-4244-8891-33D2C15B7D80</string>
 				<key>WFInput</key>
 				<dict>
 					<key>Value</key>
@@ -81,7 +95,7 @@
 						<key>OutputName</key>
 						<string>Health Samples</string>
 						<key>OutputUUID</key>
-						<string>8A49E4C6-41C7-4CF6-9475-72A2354B4037</string>
+						<string>D0CD43E3-BCCF-4738-B6A4-7EAEA5574269</string>
 						<key>Type</key>
 						<string>ActionOutput</string>
 					</dict>
@@ -100,7 +114,7 @@
 				<key>ShowHeaders</key>
 				<false/>
 				<key>UUID</key>
-				<string>AC62835B-0A31-4323-B867-4AE8E621E5CA</string>
+				<string>BB6E457A-8C3F-4CD5-A5B9-4F046A3E1A0B</string>
 				<key>WFHTTPMethod</key>
 				<string>GET</string>
 				<key>WFURL</key>
@@ -114,7 +128,7 @@
 								<key>OutputName</key>
 								<string>Statistics</string>
 								<key>OutputUUID</key>
-								<string>81397B15-616D-4B86-B98B-514F26674B4F</string>
+								<string>ABC980DE-AD6F-4244-8891-33D2C15B7D80</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>

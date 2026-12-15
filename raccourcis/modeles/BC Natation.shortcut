@@ -12,7 +12,7 @@
 				<key>ShowHeaders</key>
 				<false/>
 				<key>UUID</key>
-				<string>275A2037-BF13-4021-9FAE-96707E1236C7</string>
+				<string>B1F961F9-676F-4429-AEB7-32D0A5FF717D</string>
 				<key>WFHTTPMethod</key>
 				<string>GET</string>
 				<key>WFURL</key>
@@ -35,7 +35,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>00E7603D-F59E-4AB7-872A-C7F6E7D7BDCB</string>
+				<string>DEC8DD3D-E20E-412F-92B7-368414435D54</string>
 				<key>WFNotificationActionBody</key>
 				<string>Séance natation comptée</string>
 				<key>WFNotificationActionTitle</key>

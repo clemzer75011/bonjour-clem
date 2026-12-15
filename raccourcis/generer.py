@@ -51,6 +51,7 @@ def pas():
                 "WFSerializationType": "WFContentPredicateTableTemplate"}}}
     stats = {"WFWorkflowActionIdentifier": "is.workflow.actions.statistics",
              "WFWorkflowActionParameters": {"UUID": s, "WFStatisticsOperation": "Sum",
+               "Input": {"Value": out("Health Samples", h), "WFSerializationType": "WFTextTokenAttachment"},
                "WFInput": {"Value": out("Health Samples", h), "WFSerializationType": "WFTextTokenAttachment"}}}
     return workflow([find, stats, get(url_with(BASE + "&pas=", out("Statistics", s)))], glyph=59772, color=4282601983)
 
@@ -64,7 +65,7 @@ def ecran():
                                           "WFInputType": "Text"}}
     enc = {"WFWorkflowActionIdentifier": "is.workflow.actions.urlencode",
            "WFWorkflowActionParameters": {"UUID": e, "WFEncodeMode": "Encode",
-             "WFInput": url_with("", out("Provided Input", a))}}
+             "WFInput": url_with("", out("Provided Input", a)), "Input": url_with("", out("Provided Input", a))}}
     return workflow([ask, enc, get(url_with(BASE + "&ecran=", out("URL Encoded Text", e))), notify("Temps d'écran noté")],
                     glyph=59511, color=4282601983)
 
@@ -74,7 +75,7 @@ def note():
            "WFWorkflowActionParameters": {"UUID": a, "WFAskActionPrompt": "Pense-bête :", "WFInputType": "Text"}}
     enc = {"WFWorkflowActionIdentifier": "is.workflow.actions.urlencode",
            "WFWorkflowActionParameters": {"UUID": e, "WFEncodeMode": "Encode",
-             "WFInput": url_with("", out("Provided Input", a))}}
+             "WFInput": url_with("", out("Provided Input", a)), "Input": url_with("", out("Provided Input", a))}}
     return workflow([ask, enc, get(url_with(BASE + "&note=", out("URL Encoded Text", e))), notify("Ajouté au pense-bête")],
                     glyph=59511, color=4282601983)
 
