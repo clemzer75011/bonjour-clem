@@ -1,0 +1,477 @@
+/* Bonjour Clem – interface */
+(function () {
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- Dates ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const key = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const today = () => key(new Date());
+  const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return key(d); };
+  const isoDow = k => ((parseKey(k).getDay() + 6) % 7) + 1; // 1 = lundi
+  const toMin = t => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const fmtDur = m => m == null ? '–' : Math.floor(m / 60) + ' h ' + pad(Math.round(m % 60));
+  const fmtNum = n => n == null ? '–' : Math.round(n).toLocaleString('fr-FR');
+  const weekNum = k => { const d = parseKey(k); d.setDate(d.getDate() + 4 - isoDow(k)); const y = new Date(d.getFullYear(), 0, 1); return Math.ceil(((d - y) / 864e5 + 1) / 7); };
+  const longDate = k => { const s = parseKey(k).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return s[0].toUpperCase() + s.slice(1); };
+  const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  const DOW_LONG = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+
+  /* ---------- Icônes ---------- */
+  const I = {
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/><path d="M4 7h6M14 7h6M4 17h10M18 17h2"/></svg>',
+    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
+  };
+
+  /* ---------- Logique métier ---------- */
+  const S = () => Store.state;
+  const goal = () => (S().prefs && S().prefs.stepsGoal) || 10000;
+
+  function routinesFor(k) { return S().routines.filter(r => r.days.includes(isoDow(k))).sort((a, b) => toMin(a.time) - toMin(b.time)); }
+
+  // Une routine est faite si on l'a cochée, ou si une donnée le prouve.
+  function isDone(r, k) {
+    const d = Store.day(k);
+    if (d.done && d.done[r.id] != null) return !!d.done[r.id];
+    switch (r.auto) {
+      case 'wake': return !!(d.sleep && d.sleep.wake && toMin(d.sleep.wake) <= toMin(r.time) + 15);
+      case 'steps': return (d.steps || 0) >= goal();
+      case 'session': return !!(d.sessions && d.sessions.length);
+      case 'screen': return d.screenMin != null;
+      default: return false;
+    }
+  }
+  function score(k) { const rs = routinesFor(k); return { done: rs.filter(r => isDone(r, k)).length, total: rs.length }; }
+  // Journée réussie : au moins 75 % des routines faites.
+  const good = k => { const s = score(k); return s.total > 0 && s.done / s.total >= 0.75; };
+  function streak() {
+    let k = today(), n = 0;
+    if (!good(k)) k = addDays(k, -1); // la journée en cours ne casse pas la série
+    while (good(k) && n < 3650) { n++; k = addDays(k, -1); }
+    return n;
+  }
+  function nextStep(k) {
+    const rs = routinesFor(k).filter(r => !isDone(r, k));
+    if (!rs.length) return null;
+    const now = nowMin();
+    // la plus proche à venir, sinon la plus ancienne en retard
+    return rs.find(r => toMin(r.time) >= now - 30) || rs[rs.length - 1];
+  }
+  function setDone(r, k, val) {
+    const d = Store.day(k);
+    Store.patchDay(k, { done: Object.assign({}, d.done || {}, { [r.id]: val }) });
+  }
+  function addSession(type, k = today()) {
+    const d = Store.day(k), t = new Date();
+    Store.patchDay(k, { sessions: [...(d.sessions || []), { type, t: pad(t.getHours()) + ':' + pad(t.getMinutes()) }] });
+    toast((type === 'natation' ? 'Natation' : 'Salle') + ' comptée');
+  }
+
+  function weekKeys(k = today()) { const mon = addDays(k, 1 - isoDow(k)); return [...Array(7)].map((_, i) => addDays(mon, i)); }
+  function avg(a) { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }
+  function weekStats(keys) {
+    const days = keys.map(Store.day);
+    const sessions = days.flatMap(d => d.sessions || []);
+    return {
+      salle: sessions.filter(s => s.type !== 'natation').length,
+      natation: sessions.filter(s => s.type === 'natation').length,
+      steps: days.reduce((s, d) => s + (d.steps || 0), 0),
+      stepsAvg: avg(days.map(d => d.steps)),
+      sleepAvg: avg(days.map(d => d.sleep && d.sleep.min)),
+      screenAvg: avg(days.map(d => d.screenMin)),
+      goodDays: keys.filter(k => k <= today() && good(k)).length,
+    };
+  }
+
+  function suggestion() {
+    const k = today(), dis = S().prefs.dismissed || {};
+    const out = [];
+    // Couchers tardifs sur 7 jours
+    const last7 = [...Array(7)].map((_, i) => Store.day(addDays(k, -i)));
+    const late = last7.filter(d => d.sleep && d.sleep.bed && toMin(d.sleep.bed) < 6 * 60).length;
+    const ecr = S().routines.find(r => r.id === 'ecrans');
+    if (late >= 4 && ecr && toMin(ecr.time) > 22 * 60) {
+      const t = toMin(ecr.time) - 15, nt = pad(Math.floor(t / 60)) + ':' + pad(t % 60);
+      out.push({ id: 'ecrans-' + k, text: `<strong>Couché après minuit ${late} soirs sur 7.</strong> Avancer « ${esc(ecr.name)} » de ${ecr.time} à ${nt} ?`, yes: 'Avancer', act: () => { ecr.time = nt; Store.setState('routines', S().routines); toast('Routine avancée à ' + nt); } });
+    }
+    // Pas en retard le soir
+    const d = Store.day(k);
+    if (d.steps != null && d.steps < goal() && nowMin() >= 18 * 60 && nowMin() < 22 * 60) {
+      const miss = goal() - d.steps, min = Math.ceil(miss / 100);
+      out.push({ id: 'pas-' + k, text: `<strong>Il te manque ${fmtNum(miss)} pas.</strong> Une marche d'environ ${min} min suffit.`, yes: null });
+    }
+    return out.find(s => !dis[s.id]);
+  }
+
+  /* ---------- Rendu ---------- */
+  const view = $('#view');
+  let route = 'today';
+
+  function animateNumbers(root) {
+    root.querySelectorAll('[data-count]').forEach(el => {
+      const target = +el.dataset.count, fmt = el.dataset.fmt;
+      if (!isFinite(target)) return;
+      const t0 = performance.now(), dur = 700;
+      const step = t => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3), v = target * e; el.textContent = fmt === 'dur' ? fmtDur(v) : fmtNum(v); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+
+  function renderToday() {
+    const k = today(), d = Store.day(k), sc = score(k), st = streak(), nx = nextStep(k);
+    const rs = routinesFor(k);
+    const segs = rs.map(r => `<i class="${isDone(r, k) ? 'on' : ''}"></i>`).join('');
+    const stepPct = Math.min(100, Math.round(((d.steps || 0) / goal()) * 100));
+    const sleeps = [...Array(7)].map((_, i) => Store.day(addDays(k, i - 6)).sleep).map(s => s && s.min);
+    const maxS = Math.max(480, ...sleeps.filter(Boolean));
+    const wk = weekStats(weekKeys(k));
+    const events = (d.events || []).slice().sort((a, b) => (a.t || '').localeCompare(b.t || ''));
+    const todos = S().todos || [];
+    const open = todos.filter(t => !t.done).length;
+    const sug = suggestion();
+    const showScreenAsk = d.screenMin == null && nowMin() >= 21 * 60;
+
+    let nextHtml;
+    if (!nx) nextHtml = `<div class="next"><p class="when">Journée bouclée</p><p class="what">Tout est fait</p><p class="detail">Bravo. Repos.</p></div>`;
+    else {
+      let btns = `<button class="btn-done" data-act="done" data-id="${nx.id}">C'est fait<span>${I.check}</span></button>`;
+      if (nx.auto === 'session') btns = `<div class="grid2"><button class="pill white" data-act="session" data-type="salle">Salle</button><button class="pill white" data-act="session" data-type="natation">Natation</button></div>`;
+      if (nx.auto === 'screen') btns = `<button class="btn-done" data-act="screen">Noter mon temps d'écran<span>${I.arrow}</span></button>`;
+      nextHtml = `<div class="next"><div><p class="when">Prochaine étape · ${nx.time}</p><p class="what">${esc(nx.name)}</p><p class="detail">${esc(nx.detail || '')}</p></div>${btns}</div>`;
+    }
+
+    view.innerHTML = `
+      <header class="head">
+        <div><p class="date">${longDate(k)} · Semaine ${weekNum(k)}</p><h1>Bonjour Clem</h1></div>
+        <button class="icon-btn" data-act="settings" aria-label="Réglages">${I.gear}</button>
+      </header>
+
+      <form class="cmd" id="cmd">
+        ${I.spark}
+        <label for="cmd-in" class="sr">Commande</label>
+        <input id="cmd-in" type="text" placeholder="« Ajoute dentiste jeudi 10h »" autocomplete="off" enterkeyhint="send">
+        <button type="button" class="round ghost" data-act="todo-quick" aria-label="Ajouter au pense-bête">${I.plus}</button>
+        <button type="submit" class="round white" aria-label="Envoyer à Claude">${I.arrow}</button>
+      </form>
+
+      <div class="cols"><div class="col">
+      <section class="hero">
+        <div class="top">
+          <div><p class="label" style="color:#A8A8AD">Routines du jour</p><p class="score">${sc.done}<span class="dim">/${sc.total}</span></p></div>
+          <div style="padding-top:4px"><p class="label" style="color:#A8A8AD;text-align:right">Série</p><p class="streak">${st} j</p></div>
+        </div>
+        <div class="segs" aria-hidden="true">${segs}</div>
+        ${nextHtml}
+      </section>
+
+      ${showScreenAsk ? `<section class="card"><div class="card-head"><h2>Temps d'écran du jour</h2><p class="small">5 secondes</p></div><p class="empty">Réglages › Temps d'écran › Tout afficher.</p><button class="pill primary" data-act="screen">Noter</button></section>` : ''}
+
+      <div class="grid2">
+        <section class="card" data-act="edit-steps" role="button" tabindex="0" aria-label="Modifier les pas">
+          <p class="label">Pas</p>
+          <p class="big" data-count="${d.steps ?? ''}">${d.steps != null ? fmtNum(d.steps) : '–'}</p>
+          <div class="bar ${stepPct >= 100 ? 'goal' : ''}" aria-hidden="true"><div style="width:${stepPct}%"></div></div>
+          <p class="small">sur ${fmtNum(goal())}</p>
+        </section>
+        <section class="card" data-act="edit-sleep" role="button" tabindex="0" aria-label="Modifier le sommeil">
+          <p class="label">Sommeil</p>
+          <p class="big" ${d.sleep && d.sleep.min ? `data-count="${d.sleep.min}" data-fmt="dur"` : ''}>${d.sleep && d.sleep.min ? fmtDur(d.sleep.min) : '–'}</p>
+          <div class="mini-bars" aria-hidden="true">${sleeps.map((m, i) => `<i class="${i === 6 ? 'today' : ''}" style="height:${m ? Math.max(3, Math.round(m / maxS * 22)) : 2}px"></i>`).join('')}</div>
+          <p class="small">${d.sleep && d.sleep.bed ? d.sleep.bed + ' → ' + d.sleep.wake : 'en attente'}</p>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head"><h2>Cette semaine</h2><p class="small">lun. → dim.</p></div>
+        <div class="grid3">
+          <div class="stat"><p class="mid">${wk.salle}</p><p class="small">Salle</p></div>
+          <div class="stat"><p class="mid">${wk.natation}</p><p class="small">Natation</p></div>
+          <div class="stat"><p class="mid">${wk.screenAvg != null ? fmtDur(wk.screenAvg) : '–'}</p><p class="small">Écran / jour</p></div>
+        </div>
+      </section>
+      </div><div class="col">
+
+      <section class="card" style="gap:4px">
+        <div class="card-head" style="padding-bottom:6px"><h2>Agenda</h2><p class="small">Google Agenda</p></div>
+        ${events.length ? events.map(e => `<div class="list-row"><p class="ev-time">${esc(e.t || 'Jour')}</p><div class="ev-bar ${/salle|natation|piscine|séance/i.test(e.title) ? 'acc' : ''}"></div><div class="ev-text"><p style="font-size:15px">${esc(e.title)}</p>${e.sub ? `<p class="small">${esc(e.sub)}</p>` : ''}</div></div>`).join('')
+          : `<p class="empty" style="border-top:1px solid var(--line);padding-top:12px">Rien de prévu, ou l'agenda n'est pas encore relié (voir Réglages).</p>`}
+      </section>
+
+      <section class="card" style="gap:4px">
+        <div class="card-head" style="padding-bottom:6px"><h2>Pense-bête</h2><p class="small">${todos.length ? (todos.length - open) + ' sur ' + todos.length : ''}</p></div>
+        ${todos.map(t => `<label class="todo ${t.done ? 'done' : ''}"><input type="checkbox" data-todo="${t.id}" ${t.done ? 'checked' : ''}><span>${esc(t.text)}</span><button class="del" data-act="todo-del" data-id="${t.id}" aria-label="Supprimer">${I.x}</button></label>`).join('')}
+        <form class="add-row" id="todo-form"><label for="todo-in" class="sr">Nouvelle chose à faire</label><input id="todo-in" placeholder="Ajouter…" autocomplete="off" enterkeyhint="done"><button class="round white" aria-label="Ajouter">${I.plus}</button></form>
+      </section>
+
+      ${sug ? `<section class="card"><div class="card-head"><h2>Suggestion</h2><p class="small">à toi de voir</p></div><p style="font-size:15px;line-height:1.4;color:#D8D8DC">${sug.text}</p><div class="row-btns">${sug.yes ? `<button class="pill primary" data-act="sug-yes">${sug.yes}</button>` : ''}<button class="pill" data-act="sug-no">${sug.yes ? 'Non merci' : 'OK'}</button></div></section>` : ''}
+      </div></div>
+    `;
+    const s = sug;
+    view.onSug = s;
+    animateNumbers(view);
+
+    $('#cmd').onsubmit = e => { e.preventDefault(); askClaude($('#cmd-in').value.trim()); };
+    $('#todo-form').onsubmit = e => { e.preventDefault(); const v = $('#todo-in').value.trim(); if (v) addTodo(v); };
+  }
+
+  function renderWeek() {
+    const k = today(), keys = weekKeys(k), wk = weekStats(keys), prev = weekStats(weekKeys(addDays(k, -7)));
+    const steps = keys.map(x => Store.day(x).steps || 0), max = Math.max(goal(), ...steps);
+    const isSunday = isoDow(k) === 7;
+    const diff = (a, b, unit) => (a == null || b == null) ? '' : `<p class="small">${a >= b ? '+' : '−'}${unit(Math.abs(a - b))} vs sem. passée</p>`;
+
+    view.innerHTML = `
+      <header class="head"><div><p class="date">Semaine ${weekNum(k)} · ${parseKey(keys[0]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} → ${parseKey(keys[6]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</p><h1>Semaine</h1></div></header>
+      ${isSunday ? bilanHtml(wk, prev) : ''}
+      <section class="card">
+        <div class="card-head"><h2>Pas</h2><p class="small">${fmtNum(wk.steps)} au total</p></div>
+        <div class="week-bars">${keys.map((x, i) => `<div class="col ${x === k ? 'today' : ''}"><i class="${steps[i] >= goal() ? 'goal' : ''}" style="height:${Math.round(steps[i] / max * 100)}%"></i><span>${DOW[i]}</span></div>`).join('')}</div>
+        <p class="small">En bleu : jours à ${fmtNum(goal())} pas ou plus.</p>
+      </section>
+      <div class="grid2">
+        <section class="card"><p class="label">Salle</p><p class="big">${wk.salle}</p>${diff(wk.salle, prev.salle, n => n)}</section>
+        <section class="card"><p class="label">Natation</p><p class="big">${wk.natation}</p>${diff(wk.natation, prev.natation, n => n)}</section>
+        <section class="card"><p class="label">Sommeil moyen</p><p class="big">${fmtDur(wk.sleepAvg)}</p>${diff(wk.sleepAvg, prev.sleepAvg, fmtDur)}</section>
+        <section class="card"><p class="label">Écran / jour</p><p class="big">${fmtDur(wk.screenAvg)}</p>${diff(wk.screenAvg, prev.screenAvg, fmtDur)}</section>
+      </div>
+      <section class="card" style="gap:4px">
+        <div class="card-head" style="padding-bottom:6px"><h2>Jour par jour</h2><p class="small">${wk.goodDays} jour${wk.goodDays > 1 ? 's' : ''} réussi${wk.goodDays > 1 ? 's' : ''}</p></div>
+        ${keys.map((x, i) => { const s = score(x), dd = Store.day(x), fut = x > k; return `<div class="list-row" style="${fut ? 'opacity:.4' : ''}"><p class="ev-time">${DOW_LONG[i]}</p><div class="ev-bar ${good(x) ? 'acc' : ''}"></div><div class="ev-text" style="flex:1"><p style="font-size:15px">${fut ? '–' : s.done + '/' + s.total + ' routines'}</p><p class="small">${dd.steps != null ? fmtNum(dd.steps) + ' pas' : ''}${dd.sleep && dd.sleep.min ? ' · ' + fmtDur(dd.sleep.min) + ' de sommeil' : ''}${(dd.sessions || []).length ? ' · ' + dd.sessions.map(z => z.type).join(', ') : ''}</p></div></div>`; }).join('')}
+      </section>
+      ${!isSunday ? `<p class="small" style="text-align:center">Le bilan de la semaine s'affiche ici le dimanche.</p>` : ''}
+    `;
+  }
+
+  function bilanHtml(wk, prev) {
+    const pts = [];
+    pts.push(`${wk.salle + wk.natation} séance${wk.salle + wk.natation > 1 ? 's' : ''} (${wk.salle} salle, ${wk.natation} natation).`);
+    if (wk.stepsAvg != null) pts.push(`${fmtNum(wk.stepsAvg)} pas par jour en moyenne${wk.stepsAvg >= goal() ? ', objectif tenu' : ''}.`);
+    if (wk.sleepAvg != null) pts.push(`${fmtDur(wk.sleepAvg)} de sommeil par nuit.`);
+    if (wk.screenAvg != null && prev.screenAvg != null) pts.push(`Écran ${wk.screenAvg <= prev.screenAvg ? 'en baisse' : 'en hausse'} de ${fmtDur(Math.abs(wk.screenAvg - prev.screenAvg))} par jour.`);
+    let next = 'Garder le même rythme la semaine prochaine.';
+    if (wk.stepsAvg != null && wk.stepsAvg < goal()) next = `Viser ${fmtNum(goal())} pas au moins ${Math.min(7, Math.round(wk.stepsAvg / goal() * 7) + 1)} jours sur 7.`;
+    else if (wk.salle + wk.natation < 3) next = `Ajouter une séance : ${wk.salle + wk.natation + 1} la semaine prochaine.`;
+    return `<section class="hero"><div><p class="label" style="color:#A8A8AD">Bilan du dimanche</p><p style="font-size:28px;font-weight:600;letter-spacing:-.5px;margin-top:4px">${wk.goodDays}/7 jours réussis</p></div><div style="display:flex;flex-direction:column;gap:6px;font-size:15px;color:#D8D8DC;line-height:1.4">${pts.map(p => `<p>${p}</p>`).join('')}</div><div class="next"><p class="when">Proposition pour la semaine prochaine</p><p class="what" style="font-size:17px">${next}</p></div></section>`;
+  }
+
+  function renderYear() {
+    const Y = new Date().getFullYear() >= 2027 ? new Date().getFullYear() : 2027;
+    const k = today();
+    const months = [...Array(12)].map((_, m) => {
+      const n = new Date(Y, m + 1, 0).getDate();
+      const cells = [...Array(n)].map((_, i) => {
+        const x = Y + '-' + pad(m + 1) + '-' + pad(i + 1);
+        if (x > k) return `<i class="future" style="animation-delay:${(m * 31 + i) * 3}ms"></i>`;
+        const s = score(x), r = s.total ? s.done / s.total : 0;
+        const lvl = r >= 1 ? 'l3' : r >= .75 ? 'l2' : r > 0 ? 'l1' : '';
+        return `<i class="${lvl} ${x === k ? 'today' : ''}" title="${x} : ${s.done}/${s.total}" style="animation-delay:${(m * 31 + i) * 3}ms"></i>`;
+      }).join('');
+      const name = new Date(Y, m, 1).toLocaleDateString('fr-FR', { month: 'long' });
+      return `<div class="month"><h3>${name[0].toUpperCase() + name.slice(1)}</h3><div class="year">${cells}</div></div>`;
+    }).join('');
+
+    // Records sur l'année
+    const keys = Object.keys(Store.days).filter(x => x.startsWith(Y + '-') && x <= k);
+    let bestSteps = null, bestDay = null, sessions = 0, gdays = 0, longest = 0, run = 0, screenRun = 0, screenBest = 0;
+    for (let x = Y + '-01-01'; x <= k && x.startsWith(String(Y)); x = addDays(x, 1)) {
+      const d = Store.day(x);
+      if (d.steps != null && (bestSteps == null || d.steps > bestSteps)) { bestSteps = d.steps; bestDay = x; }
+      sessions += (d.sessions || []).length;
+      if (good(x)) { gdays++; run++; longest = Math.max(longest, run); } else run = 0;
+      if (d.screenMin != null && d.screenMin < 120) { screenRun++; screenBest = Math.max(screenBest, screenRun); } else screenRun = 0;
+    }
+
+    view.innerHTML = `
+      <header class="head"><div><p class="date">${keys.length ? gdays + ' jours réussis' : 'La grille se remplit jour après jour'}</p><h1>${Y}</h1></div></header>
+      <div class="grid2">
+        <section class="card"><p class="label">Série actuelle</p><p class="big accent">${streak()} j</p><p class="small">record : ${longest} j</p></section>
+        <section class="card"><p class="label">Séances</p><p class="big">${sessions}</p><p class="small">depuis le 1er janvier</p></section>
+        <section class="card"><p class="label">Record de pas</p><p class="big">${fmtNum(bestSteps)}</p><p class="small">${bestDay ? parseKey(bestDay).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '–'}</p></section>
+        <section class="card"><p class="label">Écran sous 2 h</p><p class="big">${screenBest} j</p><p class="small">plus longue série</p></section>
+      </div>
+      <section class="card">
+        <div class="card-head"><h2>Grille</h2><div class="legend"><i style="background:rgba(255,255,255,.06)"></i><i style="background:rgba(77,163,255,.25)"></i><i style="background:rgba(77,163,255,.55)"></i><i style="background:var(--accent)"></i></div></div>
+        <div class="months">${months}</div>
+      </section>`;
+  }
+
+  function renderRoutines() {
+    const k = today();
+    const autoLabel = { wake: 'Auto · lever', steps: 'Auto · Santé', session: '1 tap · séance', screen: 'Saisie du soir' };
+    const rs = S().routines.slice().sort((a, b) => toMin(a.time) - toMin(b.time));
+    view.innerHTML = `
+      <header class="head"><div><p class="date">Coche, ou laisse l'iPhone le faire</p><h1>Routines</h1></div><button class="icon-btn" data-act="routine-new" aria-label="Nouvelle routine">${I.plus}</button></header>
+      <section class="card" style="gap:0">
+        <div class="card-head" style="padding-bottom:10px"><h2>Aujourd'hui</h2><p class="small">${score(k).done}/${score(k).total}</p></div>
+        ${routinesFor(k).map(r => { const on = isDone(r, k); return `<div class="routine"><button class="chk ${on ? 'on' : ''}" data-act="toggle" data-id="${r.id}" aria-pressed="${on}" aria-label="${esc(r.name)}">${on ? I.check : ''}</button><div class="r-main"><p style="font-size:15px">${esc(r.name)}</p><p class="small">${esc(r.detail || '')}</p></div><p class="r-time">${r.time}</p></div>`; }).join('') || '<p class="empty">Aucune routine aujourd\'hui.</p>'}
+      </section>
+      <section class="card" style="gap:0">
+        <div class="card-head" style="padding-bottom:10px"><h2>Toutes les routines</h2><p class="small">touche pour modifier</p></div>
+        ${rs.map(r => `<div class="routine" data-act="routine-edit" data-id="${r.id}" role="button" tabindex="0"><div class="r-main"><p style="font-size:15px">${esc(r.name)}</p><p class="small">${r.days.length === 7 ? 'Tous les jours' : r.days.map(x => DOW_LONG[x - 1]).join(' ')}</p></div>${r.auto ? `<span class="tag">${autoLabel[r.auto]}</span>` : ''}<p class="r-time">${r.time}</p></div>`).join('')}
+      </section>`;
+  }
+
+  function render() {
+    document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === route));
+    ({ today: renderToday, week: renderWeek, year: renderYear, routines: renderRoutines })[route]();
+  }
+
+  /* ---------- Actions ---------- */
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+
+  function addTodo(text) { Store.setState('todos', [...(S().todos || []), { id: Date.now().toString(36), text, done: false }]); toast('Ajouté au pense-bête'); }
+
+  function askClaude(text) {
+    if (!text) { $('#cmd-in').focus(); return; }
+    // Pas d'IA payante dans l'app : la demande part dans l'app Claude,
+    // qui a accès au Google Agenda.
+    const prompt = text + "\n\n(Demande envoyée depuis Bonjour Clem : ajoute-la à mon Google Agenda si c'est un rendez-vous, sinon dis-moi quoi faire.)";
+    location.href = 'https://claude.ai/new?q=' + encodeURIComponent(prompt);
+  }
+
+  const sheet = $('#sheet');
+  function openSheet(html, onReady) {
+    sheet.innerHTML = `<div class="sheet-in">${html}</div>`;
+    sheet.showModal();
+    sheet.onclick = e => { if (e.target === sheet) sheet.close(); };
+    onReady && onReady(sheet);
+  }
+
+  function minutesInput(id, val) { const h = val != null ? Math.floor(val / 60) : '', m = val != null ? val % 60 : ''; return `<div class="two"><label>Heures<input class="field" id="${id}-h" type="number" inputmode="numeric" min="0" max="23" value="${h}"></label><label>Minutes<input class="field" id="${id}-m" type="number" inputmode="numeric" min="0" max="59" value="${m}"></label></div>`; }
+  const readMinutes = id => { const h = $('#' + id + '-h').value, m = $('#' + id + '-m').value; if (h === '' && m === '') return null; return (+h || 0) * 60 + (+m || 0); };
+
+  function sheetScreen() {
+    const k = today(), d = Store.day(k);
+    openSheet(`<h2>Temps d'écran aujourd'hui</h2><p class="help">Réglages › Temps d'écran › Tout afficher : recopie le total du jour.</p>${minutesInput('scr', d.screenMin)}<button class="pill primary" id="ok">Enregistrer</button>`, () => {
+      $('#scr-h').focus();
+      $('#ok').onclick = () => { const v = readMinutes('scr'); if (v != null) { Store.patchDay(k, { screenMin: v }); toast('Temps d’écran noté'); } sheet.close(); };
+    });
+  }
+  function sheetSteps() {
+    const k = today(), d = Store.day(k);
+    openSheet(`<h2>Pas d'aujourd'hui</h2><p class="help">Normalement rempli tout seul par le raccourci. Tu peux corriger ici.</p><label>Pas<input class="field" id="st" type="number" inputmode="numeric" value="${d.steps ?? ''}"></label><button class="pill primary" id="ok">Enregistrer</button>`, () => {
+      $('#ok').onclick = () => { const v = $('#st').value; Store.patchDay(k, { steps: v === '' ? null : +v }); sheet.close(); };
+    });
+  }
+  function sheetSleep() {
+    const k = today(), s = Store.day(k).sleep || {};
+    openSheet(`<h2>Sommeil de la nuit</h2><p class="help">Normalement rempli tout seul par le raccourci du matin.</p><div class="two"><label>Coucher<input class="field" id="bed" type="time" value="${s.bed || ''}"></label><label>Lever<input class="field" id="wake" type="time" value="${s.wake || ''}"></label></div><button class="pill primary" id="ok">Enregistrer</button>`, () => {
+      $('#ok').onclick = () => {
+        const bed = $('#bed').value, wake = $('#wake').value;
+        if (bed && wake) { let min = toMin(wake) - toMin(bed); if (min < 0) min += 1440; Store.patchDay(k, { sleep: { bed, wake, min } }); }
+        sheet.close();
+      };
+    });
+  }
+
+  function sheetRoutine(r) {
+    const isNew = !r;
+    r = r || { id: 'r' + Date.now().toString(36), name: '', time: '08:00', days: [1, 2, 3, 4, 5, 6, 7], auto: null, detail: '' };
+    let days = r.days.slice();
+    const autos = [['', 'Un tap'], ['wake', 'Heure de lever'], ['steps', 'Objectif de pas'], ['session', 'Séance'], ['screen', "Temps d'écran noté"]];
+    openSheet(`<h2>${isNew ? 'Nouvelle routine' : 'Modifier la routine'}</h2>
+      <label>Nom<input class="field" id="rn" value="${esc(r.name)}"></label>
+      <div class="two"><label>Heure<input class="field" id="rt" type="time" value="${r.time}"></label><label>Validation<select class="field" id="ra">${autos.map(([v, l]) => `<option value="${v}" ${String(r.auto || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <label>Précision<input class="field" id="rd" value="${esc(r.detail || '')}"></label>
+      <div><p class="small" style="margin-bottom:6px">Jours</p><div class="days">${DOW.map((x, i) => `<button type="button" data-d="${i + 1}" class="${days.includes(i + 1) ? 'on' : ''}" aria-pressed="${days.includes(i + 1)}" aria-label="${DOW_LONG[i]}">${x}</button>`).join('')}</div></div>
+      <div class="row-btns"><button class="pill primary" id="ok">Enregistrer</button>${isNew ? '' : '<button class="pill" id="del">Supprimer</button>'}</div>`, () => {
+      sheet.querySelectorAll('.days button').forEach(b => b.onclick = () => { const n = +b.dataset.d; days = days.includes(n) ? days.filter(x => x !== n) : [...days, n].sort(); b.classList.toggle('on'); b.setAttribute('aria-pressed', days.includes(n)); });
+      $('#ok').onclick = () => {
+        const name = $('#rn').value.trim(); if (!name) { $('#rn').focus(); return; }
+        const upd = Object.assign({}, r, { name, time: $('#rt').value || r.time, auto: $('#ra').value || null, detail: $('#rd').value.trim(), days: days.length ? days : [1, 2, 3, 4, 5, 6, 7] });
+        const list = S().routines.filter(x => x.id !== r.id); list.push(upd);
+        Store.setState('routines', list); sheet.close();
+      };
+      const del = $('#del'); if (del) del.onclick = () => { if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = 'Confirmer la suppression'; return; } Store.setState('routines', S().routines.filter(x => x.id !== r.id)); sheet.close(); };
+    });
+  }
+
+  function sheetSettings() {
+    const sv = Store.server;
+    openSheet(`<h2>Réglages</h2>
+      <p class="help">${sv ? 'Synchronisation active : les Raccourcis et le PC voient les mêmes données.' : "Pour l'instant, tes données restent sur cet appareil. Relie le serveur pour que les Raccourcis iOS remplissent l'app tout seuls."}</p>
+      <label>Adresse du serveur<input class="field" id="su" placeholder="https://xxxx.supabase.co" value="${esc(sv ? sv.url : '')}" autocomplete="off"></label>
+      <label>Clé publique (anon)<input class="field" id="sk" value="${esc(sv ? sv.key : '')}" autocomplete="off"></label>
+      <label>Code d'accès personnel<input class="field" id="ss" type="password" value="${esc(sv ? sv.secret : '')}" autocomplete="off"></label>
+      <div class="row-btns"><button class="pill primary" id="sc">${sv ? 'Mettre à jour' : 'Relier'}</button>${sv ? '<button class="pill" id="sd">Délier</button><button class="pill" id="sp">Synchroniser</button>' : ''}</div>
+      <label>Objectif de pas<input class="field" id="sg" type="number" inputmode="numeric" value="${goal()}"></label>
+      <div class="row-btns"><button class="pill" id="ex">Exporter mes données</button></div>
+      <p class="small">Bonjour Clem · version 1</p>`, () => {
+      $('#sg').onchange = e => { Store.setState('prefs', Object.assign({}, S().prefs, { stepsGoal: +e.target.value || 10000 })); };
+      $('#sc').onclick = async () => {
+        const conf = { url: $('#su').value.trim(), key: $('#sk').value.trim(), secret: $('#ss').value };
+        if (!conf.url || !conf.key || !conf.secret) { toast('Remplis les trois champs'); return; }
+        try { await Store.connect(conf); toast('Serveur relié'); sheet.close(); }
+        catch (e) { console.error(e); toast('Connexion refusée : vérifie les champs'); }
+      };
+      const sd = $('#sd'); if (sd) sd.onclick = () => { Store.disconnect(); toast('Serveur délié'); sheet.close(); };
+      const sp = $('#sp'); if (sp) sp.onclick = async () => { try { await Store.pull(); toast('À jour'); } catch (e) { toast('Pas de réseau'); } };
+      $('#ex').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = 'bonjour-clem-' + today() + '.json'; a.click(); };
+    });
+  }
+
+  view.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el) return;
+    const act = el.dataset.act, k = today();
+    const r = el.dataset.id && S().routines.find(x => x.id === el.dataset.id);
+    switch (act) {
+      case 'done': setDone(r, k, true); toast('Bien joué'); break;
+      case 'toggle': setDone(r, k, !isDone(r, k)); break;
+      case 'session': addSession(el.dataset.type); break;
+      case 'screen': sheetScreen(); break;
+      case 'edit-steps': sheetSteps(); break;
+      case 'edit-sleep': sheetSleep(); break;
+      case 'settings': sheetSettings(); break;
+      case 'routine-edit': sheetRoutine(r); break;
+      case 'routine-new': sheetRoutine(null); break;
+      case 'todo-quick': { const v = $('#cmd-in').value.trim(); if (v) { addTodo(v); } else $('#cmd-in').focus(); break; }
+      case 'todo-del': e.preventDefault(); Store.setState('todos', S().todos.filter(t => t.id !== el.dataset.id)); break;
+      case 'sug-yes': view.onSug && view.onSug.act && view.onSug.act(); // puis on masque
+      // fallthrough
+      case 'sug-no': if (view.onSug) Store.setState('prefs', Object.assign({}, S().prefs, { dismissed: Object.assign({}, S().prefs.dismissed, { [view.onSug.id]: true }) })); break;
+    }
+  });
+  view.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
+  view.addEventListener('change', e => {
+    const id = e.target.dataset.todo; if (!id) return;
+    Store.setState('todos', S().todos.map(t => t.id === id ? Object.assign({}, t, { done: e.target.checked }) : t));
+  });
+
+  /* ---------- Navigation ---------- */
+  const ROUTES = { '': 'today', aujourdhui: 'today', semaine: 'week', annee: 'year', '2027': 'year', routines: 'routines' };
+  function onHash() {
+    const h = location.hash.replace(/^#\/?/, '');
+    // Liens d'action pour Raccourcis / widgets : #/seance/salle, #/fait/ecrans, #/ecran
+    const [a, b] = h.split('/');
+    if (a === 'seance') { addSession(b === 'natation' ? 'natation' : 'salle'); history.replaceState(null, '', '#aujourdhui'); }
+    else if (a === 'fait') { const r = S().routines.find(x => x.id === b); if (r) { setDone(r, today(), true); toast('Bien joué'); } history.replaceState(null, '', '#aujourdhui'); }
+    else if (a === 'ecran') { history.replaceState(null, '', '#aujourdhui'); route = 'today'; render(); sheetScreen(); return; }
+    route = ROUTES[a] || 'today';
+    render();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', onHash);
+
+  Store.onChange(() => { if (!sheet.open) render(); });
+  sheet.addEventListener('close', render);
+
+  // Rafraîchit à la reprise (l'app reste souvent ouverte en arrière-plan)
+  let lastDay = today();
+  async function refresh() {
+    try { await Store.pull(); } catch (e) { console.warn(e); }
+    if (today() !== lastDay) { lastDay = today(); render(); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  setInterval(() => { if (!document.hidden && !sheet.open) render(); }, 60000);
+
+  onHash();
+  refresh();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+})();
