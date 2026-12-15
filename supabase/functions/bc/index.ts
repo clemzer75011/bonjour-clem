@@ -16,6 +16,10 @@ import { expandAgenda } from "./agenda.js";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const BUCKET = "billets";
+const storage = (path: string, init: RequestInit = {}) =>
+  fetch(`${URL_}/storage/v1/${path}`, { ...init, headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, ...(init.headers ?? {}) } });
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
 
 async function rpc(fn: string, body: Record<string, unknown>) {
@@ -58,7 +62,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const u = new URL(req.url);
   const p: Record<string, string> = Object.fromEntries(u.searchParams);
-  if (req.method === "POST") {
+  let file: File | null = null;
+  if (req.method === "POST" && (req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
+    const fd = await req.formData();
+    for (const [k, v] of fd.entries()) { if (typeof v === "string") p[k] = v; else file = v; }
+  } else if (req.method === "POST") {
     try {
       const ct = req.headers.get("content-type") ?? "";
       Object.assign(p, ct.includes("json") ? await req.json() : Object.fromEntries(new URLSearchParams(await req.text())));
@@ -67,6 +75,30 @@ Deno.serve(async (req) => {
   const secret = p.k ?? p.code ?? "";
   try {
     if (p.voir) return Response.json(await rpc("bc_today", { p_secret: secret }), { headers: cors });
+    // Coffre à billets (fichiers privés, accès seulement avec le code)
+    if (file) {
+      await rpc("bc_ping", { p_secret: secret });
+      const safe = (file.name || "billet").normalize("NFD").replace(/[^\w.-]+/g, "_").slice(-60);
+      const path = `${crypto.randomUUID()}-${safe}`;
+      const r = await storage(`object/${BUCKET}/${path}`, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+      if (!r.ok) throw new Error("Envoi du fichier impossible : " + (await r.text()));
+      return Response.json({ path, name: file.name, mime: file.type, size: file.size }, { headers: cors });
+    }
+    const okPath = (x: string) => /^[\w.-]+$/.test(x) && !x.includes("..");
+    if (p.billet) {
+      await rpc("bc_ping", { p_secret: secret });
+      if (!okPath(p.billet)) throw new Error("Billet introuvable");
+      const r = await storage(`object/sign/${BUCKET}/${p.billet}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 3600 }) });
+      const j = await r.json();
+      if (!r.ok || !j.signedURL) throw new Error("Billet introuvable");
+      return Response.json({ url: `${URL_}/storage/v1${j.signedURL}` }, { headers: cors });
+    }
+    if (p.supprimer) {
+      await rpc("bc_ping", { p_secret: secret });
+      if (!okPath(p.supprimer)) throw new Error("Billet introuvable");
+      await storage(`object/${BUCKET}/${p.supprimer}`, { method: "DELETE" });
+      return Response.json({ ok: true }, { headers: cors });
+    }
     const done: string[] = [];
     if (p.agenda === "sync") {
       const url = await rpc("bc_get_ical", { p_secret: secret });

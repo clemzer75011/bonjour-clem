@@ -21,6 +21,8 @@
 
   /* ---------- Icônes ---------- */
   const I = {
+    bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg>',
+    file: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
     mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
@@ -181,6 +183,7 @@
 
       <div class="cols"><div class="col">
       ${statusHtml}
+      ${(() => { const nt = upcomingTrips()[0]; return nt && nt.date <= addDays(k, 14) ? tripCard(nt, true) : ''; })()}
 
       <div class="grid2">
         <section class="card hot" data-act="edit-steps" role="button" tabindex="0" aria-label="Modifier les pas">
@@ -326,9 +329,74 @@
       </section>`;
   }
 
+  /* ---------- Voyages ---------- */
+  const TRIP_TYPES = { train: ['🚆', 'Train'], avion: ['✈️', 'Avion'], hotel: ['🏨', 'Hôtel'], autre: ['🎫', 'Autre'] };
+  const trips = () => (S().trips || []).slice().sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
+  const tripEnd = t => t.end || t.date;
+  const upcomingTrips = () => trips().filter(t => tripEnd(t) >= today());
+  const shortDate = k => { const s = parseKey(k).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); return s[0].toUpperCase() + s.slice(1); };
+  const inDays = k => { const n = Math.round((parseKey(k) - parseKey(today())) / 864e5); return n <= 0 ? (n === 0 ? "aujourd'hui" : 'en cours') : n === 1 ? 'demain' : 'dans ' + n + ' j'; };
+  function tripCard(t, big) {
+    const [ico, lab] = TRIP_TYPES[t.type] || TRIP_TYPES.autre;
+    return `<section class="card trip ${big ? 'hot' : ''}">
+      <div class="trip-top"><span class="trip-ico">${ico}</span><div style="flex:1;min-width:0"><p class="label">${lab} · ${inDays(t.date)}</p><p class="trip-title">${esc(t.title || lab)}</p></div><button class="icon-btn" data-act="trip-edit" data-id="${t.id}" aria-label="Modifier">${I.edit}</button></div>
+      <p class="trip-when">${shortDate(t.date)}${t.time ? ' · ' + t.time : ''}${t.end && t.end !== t.date ? ' → ' + shortDate(t.end) : ''}</p>
+      ${t.ref ? `<p class="small">Réf. ${esc(t.ref)}</p>` : ''}
+      ${(t.files || []).length ? `<div class="row-btns">${t.files.map((f, i) => `<button class="pill ${big ? 'white' : 'primary'}" data-act="ticket-open" data-path="${esc(f.path)}">${I.file} ${t.files.length > 1 ? 'Billet ' + (i + 1) : 'Voir le billet'}</button>`).join('')}</div>` : ''}
+    </section>`;
+  }
+  function renderTrips() {
+    const up = upcomingTrips(), past = trips().filter(t => tripEnd(t) < today()).reverse();
+    view.innerHTML = `
+      <header class="head"><div><p class="date">Train, avion, hôtel</p><h1>Voyages</h1></div><button class="icon-btn" data-act="trip-new" aria-label="Ajouter un voyage">${I.plus}</button></header>
+      ${up.length ? up.map((t, i) => tripCard(t, i === 0)).join('') : `<section class="card"><p class="empty">Aucun voyage prévu. Touche + pour ajouter un billet (PDF ou capture d'écran).</p><button class="pill primary" data-act="trip-new">Ajouter un billet</button></section>`}
+      ${past.length ? `<details class="card"><summary class="small" style="cursor:pointer">Voyages passés (${past.length})</summary>${past.map(t => `<div class="list-row" data-act="trip-edit" data-id="${t.id}" role="button" tabindex="0"><p class="ev-time" style="width:auto">${(TRIP_TYPES[t.type] || TRIP_TYPES.autre)[0]}</p><div class="ev-text"><p style="font-size:15px">${esc(t.title)}</p><p class="small">${shortDate(t.date)}</p></div></div>`).join('')}</details>` : ''}`;
+  }
+  async function openTicket(path) {
+    const w = window.open('', '_blank'); // ouvert tout de suite, sinon l'iPhone bloque la fenêtre
+    try { const url = await Store.ticketUrl(path); if (w) w.location.href = url; else location.href = url; }
+    catch (e) { if (w) w.close(); toast(e.message || 'Billet introuvable'); }
+  }
+  function sheetTrip(t) {
+    const isNew = !t;
+    t = t ? JSON.parse(JSON.stringify(t)) : { id: Date.now().toString(36), type: 'train', title: '', date: today(), time: '', end: '', ref: '', files: [] };
+    const removed = [];
+    const filesHtml = () => (t.files || []).map((f, i) => `<div class="list-row"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${I.file} ${esc(f.name)}</span><button class="pill" data-rm="${i}">Retirer</button></div>`).join('');
+    openSheet(`<h2>${isNew ? 'Nouveau voyage' : 'Modifier le voyage'}</h2>
+      <div class="days" id="tt">${Object.entries(TRIP_TYPES).map(([k, [ico, lab]]) => `<button type="button" data-type="${k}" class="${t.type === k ? 'on' : ''}" style="width:auto;padding:0 12px">${ico} ${lab}</button>`).join('')}</div>
+      <label>Trajet ou nom<input class="field" id="ti" placeholder="Paris → Lyon, Hôtel Le Bristol…" value="${esc(t.title)}"></label>
+      <div class="two"><label>Date<input class="field" id="td" type="date" value="${t.date}"></label><label>Heure<input class="field" id="th" type="time" value="${t.time || ''}"></label></div>
+      <label>Jusqu'au (hôtel, aller-retour)<input class="field" id="te" type="date" value="${t.end || ''}"></label>
+      <label>Référence (facultatif)<input class="field" id="tr" placeholder="Ex. ABC123" value="${esc(t.ref || '')}" autocapitalize="characters"></label>
+      <div id="tf">${filesHtml()}</div>
+      <label class="pill" style="display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;color:var(--text)">${I.plus} Ajouter le billet (PDF ou photo)<input id="tfile" type="file" accept="application/pdf,image/*" multiple class="sr"></label>
+      <div class="row-btns"><button class="pill primary" id="ok">Enregistrer</button>${isNew ? '' : '<button class="pill" id="del">Supprimer</button>'}</div>`, () => {
+      const pending = [];
+      $('#tt').onclick = e => { const b = e.target.closest('[data-type]'); if (!b) return; t.type = b.dataset.type; $('#tt').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+      const bindRm = () => $('#tf').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const f = t.files.splice(+b.dataset.rm, 1)[0]; if (f && f.path) removed.push(f.path); else pending.splice(pending.indexOf(f.file), 1); $('#tf').innerHTML = filesHtml(); bindRm(); });
+      bindRm();
+      $('#tfile').onchange = e => { for (const f of e.target.files) { pending.push(f); t.files.push({ name: f.name, file: f }); } $('#tf').innerHTML = filesHtml(); bindRm(); e.target.value = ''; };
+      $('#ok').onclick = async () => {
+        t.title = $('#ti').value.trim(); t.date = $('#td').value || today(); t.time = $('#th').value; t.end = $('#te').value; t.ref = $('#tr').value.trim();
+        const ok = $('#ok'); ok.disabled = true; ok.textContent = 'Envoi…';
+        try {
+          for (const f of t.files) if (f.file) { const r = await Store.uploadTicket(f.file); delete f.file; Object.assign(f, r); }
+          for (const pth of removed) Store.deleteTicket(pth).catch(() => {});
+          Store.setState('trips', [...(S().trips || []).filter(x => x.id !== t.id), t]);
+          toast('Voyage enregistré'); sheet.close();
+        } catch (e) { console.error(e); toast(e.message || 'Envoi impossible'); ok.disabled = false; ok.textContent = 'Enregistrer'; }
+      };
+      const del = $('#del'); if (del) del.onclick = () => {
+        if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = 'Confirmer la suppression'; return; }
+        (t.files || []).forEach(f => f.path && Store.deleteTicket(f.path).catch(() => {}));
+        Store.setState('trips', (S().trips || []).filter(x => x.id !== t.id)); sheet.close();
+      };
+    });
+  }
+
   function render() {
     document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === route));
-    ({ today: renderToday, week: renderWeek, year: renderYear, routines: renderRoutines })[route]();
+    ({ today: renderToday, week: renderWeek, year: renderYear, routines: renderRoutines, trips: renderTrips })[route]();
   }
 
   /* ---------- Actions ---------- */
@@ -444,6 +512,9 @@
       case 'done': setDone(r, k, true); toast('Bien joué'); break;
       case 'toggle': setDone(r, k, !isDone(r, k)); break;
       case 'session': addSession(el.dataset.type); break;
+      case 'trip-new': sheetTrip(null); break;
+      case 'trip-edit': sheetTrip((S().trips || []).find(x => x.id === el.dataset.id)); break;
+      case 'ticket-open': openTicket(el.dataset.path); break;
       case 'pick-session': openSheet(`<h2>Séance du jour</h2><div class="grid2"><button class="pill primary" data-type="salle">Salle</button><button class="pill primary" data-type="natation">Natation</button></div>`, () => { document.querySelectorAll('#sheet [data-type]').forEach(b => b.onclick = () => { addSession(b.dataset.type); sheet.close(); }); }); break;
       case 'screen': sheetScreen(); break;
       case 'edit-steps': sheetSteps(); break;
@@ -465,7 +536,7 @@
   });
 
   /* ---------- Navigation ---------- */
-  const ROUTES = { '': 'today', aujourdhui: 'today', semaine: 'week', annee: 'year', '2027': 'year', routines: 'routines' };
+  const ROUTES = { '': 'today', aujourdhui: 'today', semaine: 'week', annee: 'year', '2027': 'year', routines: 'routines', voyages: 'trips' };
   function onHash() {
     const h = location.hash.replace(/^#\/?/, '');
     // Liens d'action pour Raccourcis / widgets : #/seance/salle, #/fait/ecrans, #/ecran

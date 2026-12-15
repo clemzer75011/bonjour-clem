@@ -23,7 +23,7 @@
   ];
 
   function blank() {
-    return { days: {}, state: { routines: DEFAULT_ROUTINES, todos: [], prefs: { stepsGoal: 10000, dismissed: {} } } };
+    return { days: {}, state: { routines: DEFAULT_ROUTINES, todos: [], trips: [], prefs: { stepsGoal: 10000, dismissed: {} } } };
   }
 
   let data = blank();
@@ -108,6 +108,20 @@
       ls.set('bc:agenda-sync', String(Date.now()));
       return true;
     },
+
+    // Coffre à billets : fichiers privés sur le serveur
+    async fn(body, isForm) {
+      if (!server) throw new Error('Relie d’abord le serveur (Réglages)');
+      const res = await fetch(server.url.replace(/\/$/, '') + '/functions/v1/bc', isForm
+        ? { method: 'POST', body }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ k: server.secret }, body)) });
+      const txt = await res.text();
+      if (!res.ok) throw new Error(txt.replace(/^Erreur : /, ''));
+      return JSON.parse(txt);
+    },
+    uploadTicket(file) { const fd = new FormData(); fd.append('k', server ? server.secret : ''); fd.append('file', file, file.name); return Store.fn(fd, true); },
+    ticketUrl(path) { return Store.fn({ billet: path }).then(j => j.url); },
+    deleteTicket(path) { return Store.fn({ supprimer: path }); },
 
     async setAgendaLink(url) {
       await rpc('bc_set_ical', { p_url: url });
