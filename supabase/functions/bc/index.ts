@@ -7,8 +7,12 @@
 //   .../functions/v1/bc?k=CODE&agenda=09:30 Réunion%0A19:30 Salle
 //   .../functions/v1/bc?k=CODE&seance=salle          (ou natation)
 //   .../functions/v1/bc?k=CODE&note=Rappeler le garage
+//   .../functions/v1/bc?k=CODE&agenda=sync          (relit Google Agenda, 8 jours)
 //   .../functions/v1/bc?k=CODE&voir=1                (résumé du jour, pour un widget)
 // Le code d'accès est vérifié par la base à chaque appel.
+
+import ICAL from "npm:ical.js@2";
+import { expandAgenda } from "./agenda.js";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -64,6 +68,18 @@ Deno.serve(async (req) => {
   try {
     if (p.voir) return Response.json(await rpc("bc_today", { p_secret: secret }), { headers: cors });
     const done: string[] = [];
+    if (p.agenda === "sync") {
+      const url = await rpc("bc_get_ical", { p_secret: secret });
+      if (!url) throw new Error("Aucun lien Google Agenda enregistré");
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`Google Agenda inaccessible (${r.status})`);
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+      const days = expandAgenda(ICAL, await r.text(), today, 8);
+      for (const [day, events] of Object.entries(days)) {
+        await rpc("bc_patch_day", { p_secret: secret, p_date: day, p_patch: { events } });
+      }
+      delete p.agenda; done.push("agenda");
+    }
     if (p.seance) { await rpc("bc_add_session", { p_secret: secret, p_type: p.seance }); done.push("séance"); }
     if (p.note) { await rpc("bc_add_todo", { p_secret: secret, p_text: p.note }); done.push("pense-bête"); }
     // « coucher=maintenant » ou « lever=maintenant » : l'heure est prise par le serveur

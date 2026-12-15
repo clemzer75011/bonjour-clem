@@ -180,6 +180,23 @@ begin
 end $$;
 grant execute on function bc_sleep_mark(text, text) to anon;
 
+-- Google Agenda : adresse secrète au format iCal, lue par la fonction « bc »
+alter table bc_config add column if not exists ical text;
+create or replace function bc_get_ical(p_secret text) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  perform bc_check(p_secret);
+  return (select ical from bc_config where id = 1);
+end $$;
+create or replace function bc_set_ical(p_secret text, p_url text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform bc_check(p_secret);
+  update bc_config set ical = nullif(trim(p_url), '') where id = 1;
+end $$;
+grant execute on function bc_get_ical(text) to anon;
+grant execute on function bc_set_ical(text, text) to anon;
+
 -- Ton code d'accès (choisis une phrase longue, par ex. 4 mots au hasard)
 insert into bc_config(id, secret) values (1, 'CHANGE-MOI')
 on conflict (id) do update set secret = excluded.secret;

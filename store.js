@@ -94,9 +94,31 @@
       push('bc_put_state', { p_key: key, p_value: value });
     },
 
+    // Relit Google Agenda côté serveur (au plus toutes les 10 min)
+    async syncAgenda(force) {
+      if (!server) return false;
+      const last = +(ls.get('bc:agenda-sync') || 0);
+      if (!force && Date.now() - last < 10 * 60 * 1000) return false;
+      const res = await fetch(server.url.replace(/\/$/, '') + '/functions/v1/bc', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ k: server.secret, agenda: 'sync' }),
+      });
+      const txt = await res.text();
+      if (!res.ok) throw new Error(txt.replace(/^Erreur : /, ''));
+      ls.set('bc:agenda-sync', String(Date.now()));
+      return true;
+    },
+
+    async setAgendaLink(url) {
+      await rpc('bc_set_ical', { p_url: url });
+      await Store.syncAgenda(true);
+      await Store.pull();
+    },
+
     async pull() {
       if (!server) return false;
       await flush();
+      try { await Store.syncAgenda(); } catch (e) { console.warn('Agenda', e); }
       const remote = await rpc('bc_pull', {});
       if (!remote) return false;
       data.days = Object.assign({}, data.days, remote.days || {});

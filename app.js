@@ -403,6 +403,9 @@
         <label style="margin-top:8px">Clé publique (anon)<input class="field" id="sk" value="${esc(sv ? sv.key : Store.defaults.key)}" autocomplete="off"></label>
       </details>
       <div class="row-btns"><button class="pill primary" id="sc">${sv ? 'Mettre à jour' : 'Relier'}</button>${sv ? '<button class="pill" id="sd">Délier</button><button class="pill" id="sp">Synchroniser</button>' : ''}</div>
+      ${sv ? `<label>Google Agenda (adresse secrète au format iCal)<input class="field" id="si" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <p class="help">Google Agenda sur ordinateur › Paramètres › ton agenda › « Adresse secrète au format iCal ». Laisse vide pour ne rien changer.</p>
+      <div class="row-btns"><button class="pill" id="sa">Enregistrer l'agenda</button></div>` : ''}
       <label>Objectif de pas<input class="field" id="sg" type="number" inputmode="numeric" value="${goal()}"></label>
       <div class="row-btns"><button class="pill" id="ex">Exporter mes données</button></div>
       <p class="small">Bonjour Clem · version 1</p>`, () => {
@@ -414,7 +417,13 @@
         catch (e) { console.error(e); toast(/incorrect|28000/.test(e.message) ? 'Code d’accès incorrect' : 'Connexion impossible'); }
       };
       const sd = $('#sd'); if (sd) sd.onclick = () => { Store.disconnect(); toast('Serveur délié'); sheet.close(); };
-      const sp = $('#sp'); if (sp) sp.onclick = async () => { try { await Store.pull(); toast('À jour'); } catch (e) { toast('Pas de réseau'); } };
+      const sp = $('#sp'); if (sp) sp.onclick = async () => { try { await Store.syncAgenda(true).catch(() => {}); await Store.pull(); toast('À jour'); } catch (e) { toast('Pas de réseau'); } };
+      const sa = $('#sa'); if (sa) sa.onclick = async () => {
+        const url = $('#si').value.trim();
+        if (!/^https:\/\/\S+\.ics/.test(url)) { toast('Colle l’adresse qui finit par .ics'); return; }
+        try { await Store.setAgendaLink(url); toast('Agenda relié'); sheet.close(); }
+        catch (e) { console.error(e); toast('Agenda illisible : vérifie l’adresse'); }
+      };
       $('#ex').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = 'bonjour-clem-' + today() + '.json'; a.click(); };
     });
   }
