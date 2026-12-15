@@ -133,6 +133,8 @@
     const maxS = Math.max(480, ...sleeps.filter(Boolean));
     const wk = weekStats(weekKeys(k));
     const events = (d.events || []).slice().sort((a, b) => (a.t || '').localeCompare(b.t || ''));
+    const tomorrow = (Store.day(addDays(k, 1)).events || []).slice().sort((a, b) => (a.t || '').localeCompare(b.t || ''));
+    const evRow = e => `<div class="list-row"><p class="ev-time">${esc(e.t || 'Jour')}</p><div class="ev-bar ${/salle|natation|piscine|séance/i.test(e.title) ? 'acc' : ''}"></div><div class="ev-text"><p style="font-size:15px">${esc(e.title)}</p>${e.sub ? `<p class="small">${esc(e.sub)}</p>` : ''}</div></div>`;
     const todos = S().todos || [];
     const open = todos.filter(t => !t.done).length;
     const sug = suggestion();
@@ -200,8 +202,9 @@
 
       <section class="card" style="gap:4px">
         <div class="card-head" style="padding-bottom:6px"><h2>Agenda</h2><p class="small">Google Agenda</p></div>
-        ${events.length ? events.map(e => `<div class="list-row"><p class="ev-time">${esc(e.t || 'Jour')}</p><div class="ev-bar ${/salle|natation|piscine|séance/i.test(e.title) ? 'acc' : ''}"></div><div class="ev-text"><p style="font-size:15px">${esc(e.title)}</p>${e.sub ? `<p class="small">${esc(e.sub)}</p>` : ''}</div></div>`).join('')
-          : `<p class="empty" style="border-top:1px solid var(--line);padding-top:12px">Rien de prévu, ou l'agenda n'est pas encore relié (voir Réglages).</p>`}
+        ${events.length ? events.map(evRow).join('')
+          : `<p class="empty" style="border-top:1px solid var(--line);padding-top:12px">Rien de prévu aujourd'hui.</p>`}
+        ${tomorrow.length ? `<p class="label" style="margin-top:12px">Demain</p>${tomorrow.map(evRow).join('')}` : ''}
       </section>
 
       <section class="card" style="gap:4px">
