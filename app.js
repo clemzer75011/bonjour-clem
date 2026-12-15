@@ -127,7 +127,6 @@
   function renderToday() {
     const k = today(), d = Store.day(k), sc = score(k), st = streak(), nx = nextStep(k);
     const rs = routinesFor(k);
-    const segs = rs.map(r => `<i class="${isDone(r, k) ? 'on' : ''}"></i>`).join('');
     const stepPct = Math.min(100, Math.round(((d.steps || 0) / goal()) * 100));
     const sleeps = [...Array(7)].map((_, i) => Store.day(addDays(k, i - 6)).sleep).map(s => s && s.min);
     const maxS = Math.max(480, ...sleeps.filter(Boolean));
@@ -139,21 +138,21 @@
     const evRow = e => `<div class="list-row"><p class="ev-time">${esc(e.t || 'Jour')}</p><div class="ev-bar ${/salle|natation|piscine|séance/i.test(e.title) ? 'acc' : ''}"></div><div class="ev-text"><p style="font-size:15px">${esc(e.title)}</p>${e.sub ? `<p class="small">${esc(e.sub)}</p>` : ''}</div></div>`;
     const todos = S().todos || [];
     const open = todos.filter(t => !t.done).length;
-    const sug = suggestion();
-    const showScreenAsk = d.screenMin == null && nowMin() >= 21 * 60;
-
-    let nextHtml;
-    if (!nx) nextHtml = `<div class="next"><p class="when">Journée bouclée</p><p class="what">Tout est fait</p><p class="detail">Bravo. Repos.</p></div>`;
-    else {
-      let btns = `<button class="btn-done" data-act="done" data-id="${nx.id}">C'est fait<span>${I.check}</span></button>`;
-      if (nx.auto === 'session') btns = `<div class="grid2"><button class="pill white" data-act="session" data-type="salle">Salle</button><button class="pill white" data-act="session" data-type="natation">Natation</button></div>`;
-      if (nx.auto === 'screen') btns = `<button class="btn-done" data-act="screen">Noter mon temps d'écran<span>${I.arrow}</span></button>`;
-      nextHtml = `<div class="next"><div><p class="when">Prochaine étape · ${nx.time}</p><p class="what">${esc(nx.name)}</p><p class="detail">${esc(nx.detail || '')}</p></div>${btns}</div>`;
-    }
+    // Ce qui manque encore aujourd'hui (petit bandeau en haut)
+    const now = nowMin(), miss = [];
+    if (d.steps == null && now >= 13 * 60 + 15) miss.push({ t: 'Pas', act: 'edit-steps' });
+    if (!(d.sleep && (d.sleep.wake || d.sleep.min)) && now >= 10 * 60) miss.push({ t: 'Sommeil', act: 'edit-sleep' });
+    if (rs.some(r => r.auto === 'session') && !(d.sessions || []).length && now >= 21 * 60) miss.push({ t: 'Séance', act: 'pick-session' });
+    if (d.screenMin == null && now >= 21 * 60) miss.push({ t: "Temps d'écran", act: 'screen' });
+    const statusHtml = `<section class="status" aria-label="À remplir">
+        ${miss.length ? `<p class="lead">Pas encore rempli aujourd'hui :</p>${miss.map(m => `<button class="chip" data-act="${m.act}">${I.plus}${m.t}</button>`).join('')}`
+          : `<span class="chip ok">${I.check}Tout est à jour</span>`}
+        ${st ? `<span class="chip streak">🔥 ${st} j</span>` : ''}
+      </section>`;
 
     view.innerHTML = `
       <header class="head">
-        <div><p class="date">${longDate(k)} · Semaine ${weekNum(k)}</p><h1>Bonjour Clem</h1></div>
+        <div><p class="date">${longDate(k)} · Semaine ${weekNum(k)}</p><h1>Bonjour <em>Clem</em></h1></div>
         <button class="icon-btn" data-act="settings" aria-label="Réglages">${I.gear}</button>
       </header>
 
@@ -166,19 +165,10 @@
       </form>
 
       <div class="cols"><div class="col">
-      <section class="hero">
-        <div class="top">
-          <div><p class="label" style="color:#A8A8AD">Routines du jour</p><p class="score">${sc.done}<span class="dim">/${sc.total}</span></p></div>
-          <div style="padding-top:4px"><p class="label" style="color:#A8A8AD;text-align:right">Série</p><p class="streak">${st} j</p></div>
-        </div>
-        <div class="segs" aria-hidden="true">${segs}</div>
-        ${nextHtml}
-      </section>
-
-      ${showScreenAsk ? `<section class="card"><div class="card-head"><h2>Temps d'écran du jour</h2><p class="small">5 secondes</p></div><p class="empty">Réglages › Temps d'écran › Tout afficher.</p><button class="pill primary" data-act="screen">Noter</button></section>` : ''}
+      ${statusHtml}
 
       <div class="grid2">
-        <section class="card" data-act="edit-steps" role="button" tabindex="0" aria-label="Modifier les pas">
+        <section class="card hot" data-act="edit-steps" role="button" tabindex="0" aria-label="Modifier les pas">
           <p class="label">Pas</p>
           <p class="big" data-count="${d.steps ?? ''}">${d.steps != null ? fmtNum(d.steps) : '–'}</p>
           <div class="bar ${stepPct >= 100 ? 'goal' : ''}" aria-hidden="true"><div style="width:${stepPct}%"></div></div>
@@ -215,11 +205,8 @@
         <form class="add-row" id="todo-form"><label for="todo-in" class="sr">Nouvelle chose à faire</label><input id="todo-in" placeholder="Ajouter…" autocomplete="off" enterkeyhint="done"><button class="round white" aria-label="Ajouter">${I.plus}</button></form>
       </section>
 
-      ${sug ? `<section class="card"><div class="card-head"><h2>Suggestion</h2><p class="small">à toi de voir</p></div><p style="font-size:15px;line-height:1.4;color:#D8D8DC">${sug.text}</p><div class="row-btns">${sug.yes ? `<button class="pill primary" data-act="sug-yes">${sug.yes}</button>` : ''}<button class="pill" data-act="sug-no">${sug.yes ? 'Non merci' : 'OK'}</button></div></section>` : ''}
       </div></div>
     `;
-    const s = sug;
-    view.onSug = s;
     animateNumbers(view);
 
     $('#cmd').onsubmit = e => { e.preventDefault(); askClaude($('#cmd-in').value.trim()); };
@@ -238,7 +225,7 @@
       <section class="card">
         <div class="card-head"><h2>Pas</h2><p class="small">${fmtNum(wk.steps)} au total</p></div>
         <div class="week-bars">${keys.map((x, i) => `<div class="col ${x === k ? 'today' : ''}"><i class="${steps[i] >= goal() ? 'goal' : ''}" style="height:${Math.round(steps[i] / max * 100)}%"></i><span>${DOW[i]}</span></div>`).join('')}</div>
-        <p class="small">En bleu : jours à ${fmtNum(goal())} pas ou plus.</p>
+        <p class="small">En orange : jours à ${fmtNum(goal())} pas ou plus.</p>
       </section>
       <div class="grid2">
         <section class="card"><p class="label">Salle</p><p class="big">${wk.salle}</p>${diff(wk.salle, prev.salle, n => n)}</section>
@@ -302,7 +289,7 @@
         <section class="card"><p class="label">Écran sous 2 h</p><p class="big">${screenBest} j</p><p class="small">plus longue série</p></section>
       </div>
       <section class="card">
-        <div class="card-head"><h2>Grille</h2><div class="legend"><i style="background:rgba(255,255,255,.06)"></i><i style="background:rgba(77,163,255,.25)"></i><i style="background:rgba(77,163,255,.55)"></i><i style="background:var(--accent)"></i></div></div>
+        <div class="card-head"><h2>Grille</h2><div class="legend"><i style="background:rgba(255,255,255,.06)"></i><i style="background:rgba(255,106,31,.28)"></i><i style="background:rgba(255,106,31,.6)"></i><i style="background:var(--accent)"></i></div></div>
         <div class="months">${months}</div>
       </section>`;
   }
@@ -441,6 +428,7 @@
       case 'done': setDone(r, k, true); toast('Bien joué'); break;
       case 'toggle': setDone(r, k, !isDone(r, k)); break;
       case 'session': addSession(el.dataset.type); break;
+      case 'pick-session': openSheet(`<h2>Séance du jour</h2><div class="grid2"><button class="pill primary" data-type="salle">Salle</button><button class="pill primary" data-type="natation">Natation</button></div>`, () => { document.querySelectorAll('#sheet [data-type]').forEach(b => b.onclick = () => { addSession(b.dataset.type); sheet.close(); }); }); break;
       case 'screen': sheetScreen(); break;
       case 'edit-steps': sheetSteps(); break;
       case 'edit-sleep': sheetSleep(); break;

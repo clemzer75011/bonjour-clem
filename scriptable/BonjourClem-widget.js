@@ -10,7 +10,7 @@ const CONFIG = {
   app: 'https://clemzer75011.github.io/bonjour-clem/',
 };
 
-const ACCENT = new Color('#4DA3FF');
+const ACCENT = new Color('#FF6A1F');
 const GREY = new Color('#8A8A8E');
 const WHITE = Color.white();
 
